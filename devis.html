@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Générateur de devis</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { font-family: 'Inter', system-ui, sans-serif; }
+
+    .input-field {
+      width: 100%; border: 1.5px solid #e2e8f0; border-radius: 8px;
+      padding: 10px 14px; font-size: 0.875rem; color: #1e293b;
+      background: #fff; transition: border-color .15s, box-shadow .15s; outline: none;
+    }
+    .input-field:focus { border-color: #1e3a5f; box-shadow: 0 0 0 3px rgba(30,58,95,.08); }
+    .input-field::placeholder { color: #94a3b8; }
+
+    .btn-primary {
+      width: 100%; background: #1e3a5f; color: #fff;
+      font-size: .875rem; font-weight: 600; letter-spacing: .01em;
+      padding: 11px 20px; border-radius: 8px; border: none;
+      cursor: pointer; transition: background .15s, transform .1s;
+    }
+    .btn-primary:hover { background: #16304f; }
+    .btn-primary:active { transform: scale(.99); }
+    .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+
+    .btn-secondary {
+      flex: 1; background: transparent; color: #1e3a5f;
+      font-size: .875rem; font-weight: 500;
+      padding: 10px 20px; border-radius: 8px; border: 1.5px solid #cbd5e1;
+      cursor: pointer; transition: background .15s, border-color .15s;
+    }
+    .btn-secondary:hover { background: #f8fafc; border-color: #94a3b8; }
+
+    .btn-navy {
+      flex: 1; background: #1e3a5f; color: #fff;
+      font-size: .875rem; font-weight: 600;
+      padding: 10px 20px; border-radius: 8px; border: none;
+      cursor: pointer; transition: background .15s;
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+    }
+    .btn-navy:hover { background: #16304f; }
+    .btn-navy:disabled { background: #7da7d0; cursor: not-allowed; }
+
+    .btn-ghost {
+      background: transparent; color: #1e3a5f;
+      font-size: .75rem; font-weight: 500;
+      padding: 5px 10px; border-radius: 6px; border: 1px solid #cbd5e1;
+      cursor: pointer; transition: background .12s; white-space: nowrap;
+    }
+    .btn-ghost:hover { background: #eef2f9; border-color: #94a3b8; }
+
+    .card {
+      background: #fff; border: 1px solid #e8edf3; border-radius: 14px;
+      box-shadow: 0 1px 4px rgba(30,58,95,.06), 0 4px 16px rgba(30,58,95,.04);
+    }
+    .tag {
+      display: inline-block; background: #eef2f9; color: #1e3a5f;
+      font-size: .7rem; font-weight: 600; letter-spacing: .06em;
+      text-transform: uppercase; padding: 3px 8px; border-radius: 4px;
+    }
+    .divider { border: none; border-top: 1px solid #f0f4f8; margin: 0; }
+    .total-row-main { background: #f4f7fb; border-radius: 10px; padding: 14px 16px; }
+
+    .logo-placeholder {
+      width: 40px; height: 40px; background: #1e3a5f;
+      border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    }
+    .logo-placeholder svg { width: 20px; height: 20px; fill: #fff; }
+
+    .devis-number { font-variant-numeric: tabular-nums; letter-spacing: .05em; }
+
+    .history-row {
+      display: grid; grid-template-columns: 1fr 1fr auto auto auto;
+      gap: 12px; align-items: center; padding: 13px 20px;
+      border-bottom: 1px solid #f0f4f8; font-size: .82rem; transition: background .1s;
+    }
+    .history-row:last-child { border-bottom: none; }
+    .history-row:hover { background: #f8fafc; }
+    .history-header {
+      display: grid; grid-template-columns: 1fr 1fr auto auto auto;
+      gap: 12px; padding: 10px 20px; font-size: .7rem; font-weight: 600;
+      color: #94a3b8; letter-spacing: .06em; text-transform: uppercase;
+      border-bottom: 1.5px solid #e8edf3;
+    }
+    .empty-history { padding: 32px 20px; text-align: center; color: #94a3b8; font-size: .83rem; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up { animation: fadeUp .3s ease forwards; }
+
+    input[type="date"]::-webkit-calendar-picker-indicator { opacity: .4; cursor: pointer; }
+
+    /* Spinner */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff; border-radius: 50%;
+      animation: spin .7s linear infinite; display: inline-block;
+    }
+
+    @media print {
+      body { background: white !important; padding: 0 !important; }
+      .no-print { display: none !important; }
+      .card { box-shadow: none !important; border: 1px solid #e2e8f0 !important; }
+      #form-section, #nav-header, #history-section { display: none !important; }
+    }
+  </style>
+</head>
+<body style="background:#f5f7fa; min-height:100vh; padding:0;">
+
+  <!-- Top nav -->
+  <header id="nav-header" class="no-print" style="background:#1e3a5f;">
+    <div style="max-width:720px; margin:0 auto; padding:16px 24px; display:flex; align-items:center; justify-content:space-between;">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <div class="logo-placeholder">
+          <svg viewBox="0 0 24 24"><path d="M20 7h-4V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM10 5h4v2h-4V5zm10 15H4V9h16v11z"/></svg>
+        </div>
+        <div>
+          <p style="color:#fff; font-weight:600; font-size:.95rem; line-height:1.2;">Votre Entreprise</p>
+          <p style="color:#7da7d0; font-size:.72rem;">Générateur de devis</p>
+        </div>
+      </div>
+      <span style="color:#7da7d0; font-size:.75rem;">v4.0</span>
+    </div>
+  </header>
+
+  <main style="max-width:720px; margin:0 auto; padding:32px 24px 64px;">
+
+    <!-- Formulaire -->
+    <section id="form-section" class="no-print" style="margin-bottom:28px;">
+      <div class="card" style="padding:28px 28px 24px;">
+        <div style="margin-bottom:22px;">
+          <h2 style="font-size:1rem; font-weight:600; color:#1e293b; margin-bottom:4px;">Nouveau devis</h2>
+          <p style="font-size:.8rem; color:#94a3b8;">Renseignez les informations de la prestation</p>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:16px;">
+
+          <div>
+            <label style="display:block; font-size:.78rem; font-weight:500; color:#475569; margin-bottom:6px;">Nom du client</label>
+            <input id="client" type="text" placeholder="Ex. : Société Dupont" class="input-field" />
+          </div>
+
+          <div>
+            <label style="display:block; font-size:.78rem; font-weight:500; color:#475569; margin-bottom:6px;">Type de prestation</label>
+            <select id="prestation" class="input-field">
+              <option value="Consulting">Consulting</option>
+              <option value="Formation">Formation</option>
+              <option value="Développement">Développement</option>
+            </select>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+            <div>
+              <label style="display:block; font-size:.78rem; font-weight:500; color:#475569; margin-bottom:6px;">Nombre de jours</label>
+              <input id="jours" type="number" min="1" placeholder="5" class="input-field" />
+            </div>
+            <div>
+              <label style="display:block; font-size:.78rem; font-weight:500; color:#475569; margin-bottom:6px;">TJM (€)</label>
+              <input id="tjm" type="number" min="0" placeholder="800" class="input-field" />
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+            <div>
+              <label style="display:block; font-size:.78rem; font-weight:500; color:#475569; margin-bottom:6px;">Conditions de paiement</label>
+              <select id="conditions" class="input-field">
+                <option value="Comptant">Comptant</option>
+                <option value="30 jours">30 jours</option>
+                <option value="60 jours">60 jours</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block; font-size:.78rem; font-weight:500; color:#475569; margin-bottom:6px;">Délai de livraison</label>
+              <input id="livraison" type="date" class="input-field" />
+            </div>
+          </div>
+
+          <div id="form-error" style="display:none; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:10px 14px; font-size:.8rem; color:#dc2626;"></div>
+
+          <button class="btn-primary" onclick="genererDevis()" style="margin-top:4px;">
+            Générer le devis
+          </button>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Résultat (affiché à l'écran) -->
+    <section id="resultat" style="display:none; margin-bottom:28px;">
+      <div id="devis-card" class="card animate-fade-up">
+
+        <!-- En-tête -->
+        <div style="padding:28px 28px 24px; display:flex; justify-content:space-between; align-items:flex-start; gap:16px;">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <div class="logo-placeholder" style="width:48px; height:48px; border-radius:12px;">
+              <svg viewBox="0 0 24 24" style="width:24px; height:24px;"><path d="M20 7h-4V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM10 5h4v2h-4V5zm10 15H4V9h16v11z"/></svg>
+            </div>
+            <div>
+              <p style="font-weight:700; font-size:1rem; color:#1e293b;">Votre Entreprise</p>
+              <p style="font-size:.75rem; color:#94a3b8; margin-top:1px;">contact@votreentreprise.fr</p>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <span class="tag">Devis</span>
+            <p id="devis-numero" class="devis-number" style="font-size:.82rem; color:#1e3a5f; font-weight:600; margin-top:7px;"></p>
+            <p id="affichage-date" style="font-size:.75rem; color:#94a3b8; margin-top:2px;"></p>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Client + méta -->
+        <div style="padding:20px 28px; display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap;">
+          <div>
+            <p style="font-size:.72rem; font-weight:600; color:#94a3b8; letter-spacing:.07em; text-transform:uppercase; margin-bottom:5px;">Devis établi pour</p>
+            <p id="affichage-client" style="font-size:1.05rem; font-weight:600; color:#1e293b;"></p>
+          </div>
+          <div style="text-align:right;">
+            <div style="margin-bottom:8px;">
+              <p style="font-size:.72rem; font-weight:600; color:#94a3b8; letter-spacing:.07em; text-transform:uppercase; margin-bottom:3px;">Conditions de paiement</p>
+              <p id="affichage-conditions" style="font-size:.85rem; color:#1e293b; font-weight:500;"></p>
+            </div>
+            <div>
+              <p style="font-size:.72rem; font-weight:600; color:#94a3b8; letter-spacing:.07em; text-transform:uppercase; margin-bottom:3px;">Délai de livraison</p>
+              <p id="affichage-livraison" style="font-size:.85rem; color:#1e293b; font-weight:500;"></p>
+            </div>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Tableau -->
+        <div style="padding:20px 28px;">
+          <table style="width:100%; border-collapse:collapse; font-size:.83rem;">
+            <thead>
+              <tr style="border-bottom:1.5px solid #e8edf3;">
+                <th style="text-align:left; padding:0 0 10px; font-weight:500; color:#94a3b8; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase;">Prestation</th>
+                <th style="text-align:right; padding:0 0 10px; font-weight:500; color:#94a3b8; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase;">Jours</th>
+                <th style="text-align:right; padding:0 0 10px; font-weight:500; color:#94a3b8; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase;">TJM</th>
+                <th style="text-align:right; padding:0 0 10px; font-weight:500; color:#94a3b8; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase;">Total HT</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td id="td-prestation" style="padding:14px 0 10px; color:#1e293b; font-weight:500;"></td>
+                <td id="td-jours"      style="padding:14px 0 10px; text-align:right; color:#475569;"></td>
+                <td id="td-tjm"        style="padding:14px 0 10px; text-align:right; color:#475569;"></td>
+                <td id="td-ht"         style="padding:14px 0 10px; text-align:right; color:#1e293b; font-weight:600;"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Totaux -->
+        <div style="padding:20px 28px 24px;">
+          <div style="display:flex; flex-direction:column; gap:10px; max-width:300px; margin-left:auto;">
+            <div style="display:flex; justify-content:space-between;">
+              <span style="font-size:.83rem; color:#64748b;">Total HT</span>
+              <span id="total-ht" style="font-size:.83rem; color:#1e293b; font-weight:500;"></span>
+            </div>
+            <div style="display:flex; justify-content:space-between;">
+              <span style="font-size:.83rem; color:#64748b;">TVA (20 %)</span>
+              <span id="total-tva" style="font-size:.83rem; color:#1e293b; font-weight:500;"></span>
+            </div>
+            <div class="total-row-main" style="display:flex; justify-content:space-between; margin-top:4px;">
+              <span style="font-size:.9rem; color:#1e3a5f; font-weight:600;">Total TTC</span>
+              <span id="total-ttc" style="font-size:1.1rem; color:#1e3a5f; font-weight:700;"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pied de devis -->
+        <div style="background:#f8fafc; border-top:1px solid #e8edf3; border-radius:0 0 14px 14px; padding:18px 28px; display:flex; justify-content:space-between; align-items:center;">
+          <p id="pied-conditions" style="font-size:.72rem; color:#94a3b8; line-height:1.6;"></p>
+          <div style="text-align:right;">
+            <div style="display:flex; align-items:center; gap:6px; justify-content:flex-end;">
+              <div style="width:6px;height:6px;border-radius:50%;background:#1e3a5f;opacity:.4;"></div>
+              <div style="width:6px;height:6px;border-radius:50%;background:#1e3a5f;opacity:.7;"></div>
+              <div style="width:6px;height:6px;border-radius:50%;background:#1e3a5f;"></div>
+            </div>
+            <p style="font-size:.68rem; color:#cbd5e1; margin-top:4px; letter-spacing:.04em;">VOTRE ENTREPRISE</p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Boutons d'action -->
+      <div class="no-print" style="margin-top:14px; display:flex; gap:10px;">
+        <button class="btn-secondary" onclick="imprimerDevis()">Imprimer</button>
+        <button id="btn-export-pdf" class="btn-navy" onclick="exporterPDF()">
+          <svg style="width:15px;height:15px;fill:currentColor;" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-8 2V5h2v6h1.17L12 13.17 9.83 11H11zm-6 7h14v2H5v-2z"/></svg>
+          Exporter en PDF
+        </button>
+      </div>
+    </section>
+
+    <!-- Historique -->
+    <section id="history-section" class="no-print">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+        <div>
+          <h2 style="font-size:.9rem; font-weight:600; color:#1e293b; margin-bottom:2px;">Historique des devis</h2>
+          <p style="font-size:.75rem; color:#94a3b8;">Stocké localement dans votre navigateur</p>
+        </div>
+        <button id="btn-effacer" class="btn-ghost" onclick="viderHistorique()" data-confirming="0" style="color:#ef4444; border-color:#fecaca;">
+          Tout effacer
+        </button>
+      </div>
+      <div class="card" style="overflow:hidden;">
+        <div class="history-header">
+          <span>Client</span><span>N° Devis</span>
+          <span style="text-align:right;">Date</span>
+          <span style="text-align:right;">TTC</span>
+          <span></span>
+        </div>
+        <div id="history-list">
+          <div class="empty-history">Aucun devis généré pour l'instant.</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+
+  <script>
+    /* ─── État courant ────────────────────────────────────────── */
+    let currentDevis = null;
+
+    /* ─── Numérotation ────────────────────────────────────────── */
+    function dateKey() {
+      const d = new Date();
+      return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+    }
+
+    function prochainNumero() {
+      try {
+        const sk = `devis_counter_${dateKey()}`;
+        const n  = parseInt(localStorage.getItem(sk) || '0', 10) + 1;
+        localStorage.setItem(sk, n);
+        return `${dateKey()}-${String(n).padStart(3,'0')}`;
+      } catch { return `${dateKey()}-001`; }
+    }
+
+    /* ─── Formatage ───────────────────────────────────────────── */
+    function eur(n) { return n.toLocaleString('fr-FR', { style:'currency', currency:'EUR' }); }
+
+    function fmtDate(iso) {
+      if (!iso) return '—';
+      const [y,m,d] = iso.split('-');
+      return new Date(y, m-1, d).toLocaleDateString('fr-FR', { day:'2-digit', month:'long', year:'numeric' });
+    }
+
+    function sanitiserNom(s) {
+      return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+              .replace(/[^a-zA-Z0-9]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'');
+    }
+
+    /* ─── Validation ──────────────────────────────────────────── */
+    function afficherErreur(msg) {
+      const el = document.getElementById('form-error');
+      el.textContent = msg; el.style.display = 'block';
+      el.scrollIntoView({ behavior:'smooth', block:'nearest' });
+    }
+    function cacherErreur() { document.getElementById('form-error').style.display = 'none'; }
+
+    /* ─── Génération ──────────────────────────────────────────── */
+    function genererDevis() {
+      cacherErreur();
+      const client     = document.getElementById('client').value.trim();
+      const prestation = document.getElementById('prestation').value;
+      const jours      = parseFloat(document.getElementById('jours').value);
+      const tjm        = parseFloat(document.getElementById('tjm').value);
+      const conditions = document.getElementById('conditions').value;
+      const livraison  = document.getElementById('livraison').value;
+
+      if (!client)              { afficherErreur('Veuillez saisir le nom du client.');        return; }
+      if (!jours || jours <= 0) { afficherErreur('Veuillez saisir un nombre de jours valide.'); return; }
+      if (!tjm   || tjm   <= 0) { afficherErreur('Veuillez saisir un TJM valide.');            return; }
+
+      const ht  = jours * tjm;
+      const tva = ht * .20;
+      const ttc = ht + tva;
+      const numero      = prochainNumero();
+      const dateAujourd = new Date().toLocaleDateString('fr-FR', { day:'2-digit', month:'long', year:'numeric' });
+
+      /* Stocker pour export PDF */
+      currentDevis = { numero, client, prestation, jours, tjm, conditions, livraison,
+                       ht, tva, ttc, dateAujourd, dateISO: new Date().toISOString().slice(0,10) };
+
+      /* Remplir le devis visible */
+      document.getElementById('devis-numero').textContent         = `N° ${numero}`;
+      document.getElementById('affichage-client').textContent     = client;
+      document.getElementById('affichage-date').textContent       = dateAujourd;
+      document.getElementById('affichage-conditions').textContent = conditions;
+      document.getElementById('affichage-livraison').textContent  = fmtDate(livraison);
+      document.getElementById('td-prestation').textContent        = prestation;
+      document.getElementById('td-jours').textContent             = `${jours} j`;
+      document.getElementById('td-tjm').textContent               = eur(tjm);
+      document.getElementById('td-ht').textContent                = eur(ht);
+      document.getElementById('total-ht').textContent             = eur(ht);
+      document.getElementById('total-tva').textContent            = eur(tva);
+      document.getElementById('total-ttc').textContent            = eur(ttc);
+      document.getElementById('pied-conditions').innerHTML        =
+        `Paiement : ${conditions} · Livraison : ${fmtDate(livraison)}<br>TVA intracommunautaire : FR00 000 000 000`;
+
+      sauvegarderHistorique(currentDevis);
+
+      const sec = document.getElementById('resultat');
+      sec.style.display = 'block';
+      const card = sec.querySelector('.card');
+      card.classList.remove('animate-fade-up');
+      void card.offsetWidth;
+      card.classList.add('animate-fade-up');
+      sec.scrollIntoView({ behavior:'smooth', block:'start' });
+    }
+
+    /* ─── Export PDF ──────────────────────────────────────────── */
+    function construirePDF(d) {
+      /* Génère un HTML A4 auto-suffisant pour html2pdf */
+      const svgLogo = `<svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:#fff;" xmlns="http://www.w3.org/2000/svg"><path d="M20 7h-4V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM10 5h4v2h-4V5zm10 15H4V9h16v11z"/></svg>`;
+
+      return `
+      <div style="font-family:Arial,Helvetica,sans-serif; background:#fff; width:794px; min-height:1123px; box-sizing:border-box; display:flex; flex-direction:column;">
+
+        <!-- Bandeau header navy -->
+        <div style="background:#1e3a5f; padding:32px 48px 28px; display:flex; justify-content:space-between; align-items:flex-start;">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <div style="width:44px;height:44px;background:rgba(255,255,255,.15);border-radius:10px;display:flex;align-items:center;justify-content:center;">
+              ${svgLogo}
+            </div>
+            <div>
+              <p style="color:#fff;font-weight:700;font-size:15px;margin:0;line-height:1.3;">Votre Entreprise</p>
+              <p style="color:#7da7d0;font-size:11px;margin:4px 0 0;">contact@votreentreprise.fr · www.votreentreprise.fr</p>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div style="background:rgba(255,255,255,.12);color:#fff;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:4px;display:inline-block;">Devis</div>
+            <p style="color:#fff;font-size:13px;font-weight:700;margin:8px 0 3px;letter-spacing:.04em;">N° ${d.numero}</p>
+            <p style="color:#7da7d0;font-size:10px;margin:0;">${d.dateAujourd}</p>
+          </div>
+        </div>
+
+        <!-- Corps -->
+        <div style="padding:36px 48px; flex:1;">
+
+          <!-- Adressé à -->
+          <div style="display:flex; justify-content:space-between; margin-bottom:36px; gap:24px;">
+            <div>
+              <p style="font-size:9px;font-weight:700;color:#94a3b8;letter-spacing:.08em;text-transform:uppercase;margin:0 0 6px;">Devis établi pour</p>
+              <p style="font-size:16px;font-weight:700;color:#1e293b;margin:0;">${d.client}</p>
+            </div>
+            <div style="text-align:right;">
+              <div style="margin-bottom:12px;">
+                <p style="font-size:9px;font-weight:700;color:#94a3b8;letter-spacing:.08em;text-transform:uppercase;margin:0 0 4px;">Conditions de paiement</p>
+                <p style="font-size:12px;color:#1e293b;font-weight:600;margin:0;">${d.conditions}</p>
+              </div>
+              <div>
+                <p style="font-size:9px;font-weight:700;color:#94a3b8;letter-spacing:.08em;text-transform:uppercase;margin:0 0 4px;">Délai de livraison</p>
+                <p style="font-size:12px;color:#1e293b;font-weight:600;margin:0;">${fmtDate(d.livraison)}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Séparateur -->
+          <div style="border-top:1.5px solid #e8edf3; margin-bottom:28px;"></div>
+
+          <!-- Tableau -->
+          <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:32px;">
+            <thead>
+              <tr style="border-bottom:2px solid #1e3a5f;">
+                <th style="text-align:left;padding:0 0 10px;font-size:9px;font-weight:700;color:#1e3a5f;letter-spacing:.08em;text-transform:uppercase;">Prestation</th>
+                <th style="text-align:right;padding:0 0 10px;font-size:9px;font-weight:700;color:#1e3a5f;letter-spacing:.08em;text-transform:uppercase;">Jours</th>
+                <th style="text-align:right;padding:0 0 10px;font-size:9px;font-weight:700;color:#1e3a5f;letter-spacing:.08em;text-transform:uppercase;">TJM</th>
+                <th style="text-align:right;padding:0 0 10px;font-size:9px;font-weight:700;color:#1e3a5f;letter-spacing:.08em;text-transform:uppercase;">Total HT</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="border-bottom:1px solid #f0f4f8;">
+                <td style="padding:16px 0 14px;color:#1e293b;font-weight:600;">${d.prestation}</td>
+                <td style="padding:16px 0 14px;text-align:right;color:#475569;">${d.jours} j</td>
+                <td style="padding:16px 0 14px;text-align:right;color:#475569;">${eur(d.tjm)}</td>
+                <td style="padding:16px 0 14px;text-align:right;color:#1e293b;font-weight:700;">${eur(d.ht)}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- Totaux -->
+          <div style="display:flex;justify-content:flex-end;">
+            <div style="width:260px;">
+              <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #f0f4f8;">
+                <span style="font-size:12px;color:#64748b;">Total HT</span>
+                <span style="font-size:12px;color:#1e293b;font-weight:500;">${eur(d.ht)}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #f0f4f8;">
+                <span style="font-size:12px;color:#64748b;">TVA (20 %)</span>
+                <span style="font-size:12px;color:#1e293b;font-weight:500;">${eur(d.tva)}</span>
+              </div>
+              <div style="background:#1e3a5f;border-radius:8px;padding:13px 16px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:12px;color:#fff;font-weight:600;">Total TTC</span>
+                <span style="font-size:17px;color:#fff;font-weight:800;">${eur(d.ttc)}</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Pied de page -->
+        <div style="background:#f8fafc;border-top:1px solid #e8edf3;padding:18px 48px;display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
+          <p style="font-size:9px;color:#94a3b8;line-height:1.8;margin:0;">
+            Devis valable 30 jours à compter de sa date d'émission<br>
+            Paiement : ${d.conditions} · TVA intracommunautaire : FR00 000 000 000
+          </p>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <div style="width:5px;height:5px;border-radius:50%;background:#1e3a5f;opacity:.35;"></div>
+            <div style="width:5px;height:5px;border-radius:50%;background:#1e3a5f;opacity:.65;"></div>
+            <div style="width:5px;height:5px;border-radius:50%;background:#1e3a5f;"></div>
+          </div>
+        </div>
+
+      </div>`;
+    }
+
+    async function exporterPDF() {
+      if (!currentDevis) return;
+
+      const btn     = document.getElementById('btn-export-pdf');
+      const iconSVG = `<svg style="width:15px;height:15px;fill:currentColor;" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zm-8 2V5h2v6h1.17L12 13.17 9.83 11H11zm-6 7h14v2H5v-2z"/></svg>`;
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Génération…';
+
+      /* Créer un élément temporaire visible dans le DOM — html2canvas ne rend pas ce qui est hors viewport */
+      const el = document.createElement('div');
+      el.style.cssText = 'position:fixed;top:0;left:0;width:794px;background:#fff;z-index:99999;';
+      el.innerHTML = construirePDF(currentDevis);
+      document.body.appendChild(el);
+
+      try {
+        const canvas = await html2canvas(el, {
+          scale:           2,
+          useCORS:         true,
+          logging:         false,
+          backgroundColor: '#ffffff',
+          width:           794,
+          windowWidth:     794
+        });
+
+        document.body.removeChild(el);
+
+        const { jsPDF } = window.jspdf;
+        const pdf    = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+        const pageW  = pdf.internal.pageSize.getWidth();   // 210 mm
+        const pageH  = pdf.internal.pageSize.getHeight();  // 297 mm
+        const ratio  = canvas.width / pageW;               // px par mm
+        const sliceH = Math.round(pageH * ratio);          // hauteur d'une page en px canvas
+
+        let offset = 0;
+        let page   = 0;
+
+        while (offset < canvas.height) {
+          if (page > 0) pdf.addPage();
+
+          /* Découper le canvas en tranches A4 */
+          const slice = document.createElement('canvas');
+          slice.width  = canvas.width;
+          slice.height = Math.min(sliceH, canvas.height - offset);
+          slice.getContext('2d').drawImage(
+            canvas, 0, offset, canvas.width, slice.height,
+            0, 0, canvas.width, slice.height
+          );
+
+          pdf.addImage(
+            slice.toDataURL('image/jpeg', 0.97), 'JPEG',
+            0, 0, pageW, slice.height / ratio
+          );
+
+          offset += sliceH;
+          page++;
+        }
+
+        pdf.save(`Devis_${currentDevis.numero}_${sanitiserNom(currentDevis.client)}.pdf`);
+        btn.disabled = false;
+        btn.innerHTML = `${iconSVG} Exporter en PDF`;
+
+      } catch (err) {
+        if (el.parentNode) document.body.removeChild(el);
+        console.error(err);
+        btn.disabled = false;
+        btn.innerHTML = 'Erreur — réessayer';
+      }
+    }
+
+    /* ─── Impression navigateur ───────────────────────────────── */
+    function imprimerDevis() { window.print(); }
+
+    /* ─── Historique localStorage ─────────────────────────────── */
+    const STORAGE_KEY = 'devis_history';
+
+    function chargerHistorique() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
+    }
+
+    function sauvegarderHistorique(entree) {
+      try {
+        const h = chargerHistorique();
+        h.unshift(entree);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(h));
+      } catch {}
+      afficherHistorique();
+    }
+
+    function viderHistorique() {
+      const btn = document.getElementById('btn-effacer');
+      if (btn.dataset.confirming === '1') {
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        afficherHistorique();
+        btn.textContent = 'Tout effacer';
+        btn.dataset.confirming = '0';
+      } else {
+        btn.textContent = 'Confirmer ?';
+        btn.dataset.confirming = '1';
+        setTimeout(() => { btn.textContent = 'Tout effacer'; btn.dataset.confirming = '0'; }, 3000);
+      }
+    }
+
+    function afficherHistorique() {
+      const h  = chargerHistorique();
+      const el = document.getElementById('history-list');
+      if (h.length === 0) {
+        el.innerHTML = '<div class="empty-history">Aucun devis généré pour l\'instant.</div>';
+        return;
+      }
+      el.innerHTML = h.map((d, i) => `
+        <div class="history-row">
+          <span style="font-weight:500;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${d.client}</span>
+          <span class="devis-number" style="color:#1e3a5f;font-size:.78rem;">${d.numero}</span>
+          <span style="text-align:right;color:#64748b;">${fmtDate(d.dateISO)}</span>
+          <span style="text-align:right;font-weight:600;color:#1e293b;">${eur(d.ttc)}</span>
+          <button class="btn-ghost" onclick="dupliquerDevis(${i})">Dupliquer</button>
+        </div>`).join('');
+    }
+
+    function dupliquerDevis(index) {
+      const d = chargerHistorique()[index];
+      if (!d) return;
+      document.getElementById('client').value     = d.client;
+      document.getElementById('prestation').value = d.prestation;
+      document.getElementById('jours').value      = d.jours;
+      document.getElementById('tjm').value        = d.tjm;
+      document.getElementById('conditions').value = d.conditions;
+      document.getElementById('livraison').value  = d.livraison;
+      document.getElementById('form-section').scrollIntoView({ behavior:'smooth', block:'start' });
+    }
+
+    /* ─── Init ────────────────────────────────────────────────── */
+    afficherHistorique();
+  </script>
+
+</body>
+</html>
